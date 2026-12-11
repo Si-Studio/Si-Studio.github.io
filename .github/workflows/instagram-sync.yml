@@ -5,23 +5,12 @@ name: Sync Instagram Posts
 # blog posts. Runs daily and can be triggered manually.
 #
 # Required repository secrets:
-#   INSTAGRAM_ACCESS_TOKEN - Long-lived token from Instagram Graph API
-#                            (must be refreshed every 60 days, see below)
+#   INSTAGRAM_ACCESS_TOKEN - Non-expiring Facebook Page access token for the
+#                            Page linked to the Instagram account
 #   INSTAGRAM_USER_ID      - Numeric Instagram Business/Creator account ID
 #
-# How to get these:
-#   1. Create a Meta Developer App at https://developers.facebook.com/
-#   2. Add "Instagram Graph API" product
-#   3. Connect your Instagram Business/Creator account via a Facebook Page
-#   4. Generate a long-lived access token (valid 60 days, refresh via API)
-#   5. Find your Instagram User ID via:
-#      GET https://graph.instagram.com/me?access_token=YOUR_TOKEN
-#   6. Add both as repository secrets in GitHub Settings > Secrets > Actions
-#
-# Token refresh (recommended: set up a separate scheduled workflow or use
-# the token refresh endpoint before expiry):
-#   GET https://graph.instagram.com/refresh_access_token
-#     ?grant_type=ig_refresh_token&access_token=YOUR_TOKEN
+# The token is produced and health-checked by instagram-token-refresh.yml;
+# see that file for how to (re)issue it.
 # ---------------------------------------------------------------------------
 
 on:

@@ -4,7 +4,7 @@ fetch_instagram.py
 Fetches recent posts from Instagram Graph API and generates Jekyll blog posts.
 
 Required environment variables:
-  INSTAGRAM_ACCESS_TOKEN - Long-lived access token for the Instagram Graph API
+  INSTAGRAM_ACCESS_TOKEN - Facebook Page access token (see scripts/instagram_token.py)
   INSTAGRAM_USER_ID      - Instagram Business/Creator account user ID
 
 The script:
