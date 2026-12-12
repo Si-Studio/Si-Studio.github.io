@@ -162,6 +162,18 @@ def main():
     ).get("data", [])
     page = pick_page(pages, ig_user_id)
     if not page or not page.get("access_token"):
+        # Say what Facebook actually returned, so the cause is visible in the log
+        print("Granted permissions: " + (", ".join(sorted(info.get("scopes", []))) or "none"))
+        print(f"Pages returned: {len(pages)}")
+        for p in pages:
+            ig = p.get("instagram_business_account")
+            if not ig:
+                state = "no Instagram account linked"
+            elif ig_user_id and ig.get("id") != ig_user_id:
+                state = "linked to a different Instagram account than INSTAGRAM_USER_ID"
+            else:
+                state = "Instagram account linked"
+            print(f"  - {p.get('name')}: {state}")
         fail(
             "No Facebook Page linked to the Instagram account was returned. The user "
             "token needs the pages_show_list, pages_read_engagement and "
