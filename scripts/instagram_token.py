@@ -36,6 +36,7 @@ import urllib.request
 
 GRAPH_API_BASE = "https://graph.facebook.com/v21.0"
 DATA_ACCESS_WARN_DAYS = 14
+USER_TOKEN_MIN_DAYS = 14
 
 
 def fail(message):
@@ -120,14 +121,14 @@ def pick_page(pages, ig_user_id):
     return linked[0] if linked else None
 
 
-def store_token(token):
+def store_token(token, kind="non-expiring Page token"):
     subprocess.run(
         ["gh", "secret", "set", "INSTAGRAM_ACCESS_TOKEN", "--repo", get_env("GITHUB_REPOSITORY")],
         input=token,
         text=True,
         check=True,
     )
-    print("Stored a non-expiring Page token as INSTAGRAM_ACCESS_TOKEN.")
+    print(f"Stored a {kind} as INSTAGRAM_ACCESS_TOKEN.")
 
 
 def main():
@@ -211,12 +212,23 @@ def main():
             else:
                 state = "Instagram account linked"
             print(f"  - {p.get('name')}: {state}")
-        fail(
-            "No Facebook Page linked to the Instagram account was returned. The user "
-            "token needs the pages_show_list, pages_read_engagement and "
-            "instagram_basic permissions, and the Page must be selected when "
-            "authorizing."
+        # Fallback: keep the sync alive on the long-lived user token (60 days)
+        # and complain well before it runs out.
+        ll_info = debug_token(long_lived, app_token)
+        expires_at = ll_info.get("expires_at", 0)
+        days_left = (expires_at - time.time()) / 86400 if expires_at else None
+        hint = (
+            "No Facebook Page was returned for this token, so no non-expiring Page "
+            "token could be created. Generate a user token that also has "
+            "business_management and has the Page selected, save it as "
+            "INSTAGRAM_ACCESS_TOKEN and run this workflow again."
         )
+        if not ll_info.get("is_valid") or (days_left is not None and days_left < USER_TOKEN_MIN_DAYS):
+            fail(f"User token {describe_expiry(ll_info)}. {hint}")
+        store_token(long_lived, "long-lived user token")
+        print(f"::warning::Using a user token that {describe_expiry(ll_info)}. {hint}")
+        return
+
     page_token = page["access_token"]
     print(f"::add-mask::{page_token}")
     print(f"Found Page: {page.get('name')}")
