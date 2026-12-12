@@ -50,13 +50,18 @@ def get_env(name):
     return value
 
 
-def api_get(path, **params):
-    """GET a Graph API endpoint. Only the API's error message is ever printed."""
+def api_get(path, soft=False, **params):
+    """
+    GET a Graph API endpoint. Only the API's error message is ever printed.
+    With soft=True an API error returns None instead of ending the run.
+    """
     url = f"{GRAPH_API_BASE}/{path}?{urllib.parse.urlencode(params)}"
     try:
         with urllib.request.urlopen(url, timeout=30) as resp:
             return json.loads(resp.read().decode("utf-8"))
     except urllib.error.HTTPError as e:
+        if soft:
+            return None
         try:
             message = json.loads(e.read().decode("utf-8"))["error"]["message"]
         except Exception:
@@ -115,6 +120,16 @@ def pick_page(pages, ig_user_id):
     return linked[0] if linked else None
 
 
+def store_token(token):
+    subprocess.run(
+        ["gh", "secret", "set", "INSTAGRAM_ACCESS_TOKEN", "--repo", get_env("GITHUB_REPOSITORY")],
+        input=token,
+        text=True,
+        check=True,
+    )
+    print("Stored a non-expiring Page token as INSTAGRAM_ACCESS_TOKEN.")
+
+
 def main():
     token = get_env("INSTAGRAM_ACCESS_TOKEN")
     app_id = get_env("FB_APP_ID")
@@ -124,12 +139,19 @@ def main():
 
     info = debug_token(token, app_token)
     token_type = info.get("type", "UNKNOWN")
-    print(f"Stored token type: {token_type}")
+    print(f"Stored token type: {token_type}, {describe_expiry(info)}")
 
     if token_type == "PAGE":
         check_page_token(info)
         print("Page token is valid and never expires. Nothing to do.")
         return
+
+    if token_type == "USER" and info.get("is_valid") and not info.get("expires_at", 0):
+        me = api_get("me", soft=True, fields="instagram_business_account", access_token=token) or {}
+        if me.get("instagram_business_account"):
+            check_page_token(info)
+            print("Token acts as the Page and never expires. Nothing to do.")
+            return
 
     if token_type != "USER":
         fail(f"Unsupported token type '{token_type}'. Expected a Facebook user or Page token.")
@@ -161,6 +183,21 @@ def main():
         access_token=long_lived,
     ).get("data", [])
     page = pick_page(pages, ig_user_id)
+
+    if not page and not pages:
+        # With the new Pages experience a token issued for the Page itself is
+        # reported as a USER token and lists no Pages. If it reaches the
+        # Instagram account and its long-lived form never expires, use that.
+        me = api_get("me", soft=True, fields="instagram_business_account", access_token=long_lived) or {}
+        ig = me.get("instagram_business_account", {}).get("id")
+        if ig and (not ig_user_id or ig == ig_user_id):
+            print("Token acts as the Page linked to the Instagram account.")
+            ll_info = debug_token(long_lived, app_token)
+            print(f"Long-lived token {describe_expiry(ll_info)}")
+            check_page_token(ll_info)
+            store_token(long_lived)
+            return
+
     if not page or not page.get("access_token"):
         # Say what Facebook actually returned, so the cause is visible in the log
         print("Granted permissions: " + (", ".join(sorted(info.get("scopes", []))) or "none"))
@@ -189,13 +226,7 @@ def main():
         fail(f"Expected a Page token, got type '{page_info.get('type')}'.")
     check_page_token(page_info)
 
-    subprocess.run(
-        ["gh", "secret", "set", "INSTAGRAM_ACCESS_TOKEN", "--repo", get_env("GITHUB_REPOSITORY")],
-        input=page_token,
-        text=True,
-        check=True,
-    )
-    print("Stored a non-expiring Page token as INSTAGRAM_ACCESS_TOKEN.")
+    store_token(page_token)
 
 
 if __name__ == "__main__":
