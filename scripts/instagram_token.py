@@ -141,6 +141,8 @@ def main():
     info = debug_token(token, app_token)
     token_type = info.get("type", "UNKNOWN")
     print(f"Stored token type: {token_type}, {describe_expiry(info)}")
+    if info.get("issued_at"):
+        print("Stored token issued " + time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(info["issued_at"])))
 
     if token_type == "PAGE":
         check_page_token(info)
@@ -167,16 +169,22 @@ def main():
     # A Page token only comes without an expiry when it is derived from a
     # long-lived user token, so exchange first.
     print("Exchanging user token for a long-lived one...")
-    long_lived = api_get(
+    exchange = api_get(
         "oauth/access_token",
         grant_type="fb_exchange_token",
         client_id=app_id,
         client_secret=app_secret,
         fb_exchange_token=token,
-    ).get("access_token")
+    )
+    long_lived = exchange.get("access_token")
     if not long_lived:
         fail("Token exchange returned no access_token.")
     print(f"::add-mask::{long_lived}")
+    print(
+        "Exchange result: "
+        + ("same token as stored" if long_lived == token else "a different token")
+        + f", expires_in={exchange.get('expires_in', 'not given')}"
+    )
 
     pages = api_get(
         "me/accounts",
